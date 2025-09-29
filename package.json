@@ -9,7 +9,8 @@
     "typechain": "cross-env TS_NODE_TRANSPILE_ONLY=true hardhat typechain",
     "deploy": "hardhat deploy --network localhost --tags FHEVoteApp",
     "deploy:sepolia": "hardhat deploy --network sepolia --tags FHEVoteApp",
-    "genabi": "ts-node scripts/generate-abi.ts"
+    "genabi": "ts-node scripts/generate-abi.ts",
+    "genabi:local": "cross-env GENABI_ALLOW_MISMATCH=1 ts-node scripts/generate-abi.ts"
   },
   "dependencies": {
     "@fhevm/solidity": "^0.8.0",

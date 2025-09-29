@@ -38,32 +38,46 @@ export function useFHEVoteApp(params: {
   );
 
   const createPoll = useCallback(
-    async (title: string, description: string, options: string[], deadline: number) => {
-      if (!instance) return;
-      const c = await getContract(true);
-      if (!c) return;
+    async (title: string, description: string, options: string[], deadline: number): Promise<boolean> => {
+      // 前置条件：合约地址、提供者、签名者（创建投票不依赖 FHE 实例）
+      if (!contractAddress) {
+        setMessage("缺少合约地址：请切换到已部署合约的网络");
+        return false;
+      }
+      if (!rpcProvider) {
+        setMessage("未检测到钱包提供者，请先连接或安装钱包（如 MetaMask）");
+        return false;
+      }
+      const signer = await getSigner();
+      if (!signer) {
+        setMessage("钱包未授权或未连接，请点击右上角 Connect Wallet");
+        return false;
+      }
+      const c = new ethers.Contract(contractAddress, abi, signer);
       setIsBusy(true);
       try {
         let tx: ethers.TransactionResponse;
         try {
-          // 优先尝试 gas 预估
+          // Try gas estimation first
           const est: bigint = await (c as any).estimateGas.createPoll(title, description, options, deadline);
           const gasLimit: bigint = (est * 12n) / 10n; // +20%
           tx = await (c as any).createPoll(title, description, options, deadline, { gasLimit });
         } catch {
-          // 回退：直接发送，附带一个保守的 gasLimit（避免浏览器端缺少 estimateGas 时出错）
+          // Fallback: send directly with conservative gasLimit (avoid browser-side estimateGas errors)
           tx = await (c as any).createPoll(title, description, options, deadline, { gasLimit: 800000n });
         }
         await tx.wait();
-        setMessage("创建投票成功");
+        setMessage("Poll created successfully");
+        return true;
       } catch (e: any) {
-        const reason = e?.shortMessage || e?.message || "发送交易失败";
-        setMessage(`创建投票失败: ${reason}`);
+        const reason = e?.shortMessage || e?.message || "Transaction failed";
+        setMessage(`Failed to create poll: ${reason}`);
+        return false;
       } finally {
         setIsBusy(false);
       }
     },
-    [getContract, instance]
+    [abi, contractAddress, getSigner, rpcProvider]
   );
 
   const vote = useCallback(
@@ -81,10 +95,10 @@ export function useFHEVoteApp(params: {
         const enc = await input.encrypt();
         const tx = await c.vote(pollId, enc.handles, enc.inputProof);
         await tx.wait();
-        setMessage("投票成功");
+        setMessage("Vote submitted successfully");
       } catch (e: any) {
-        const reason = e?.shortMessage || e?.message || "发送交易失败";
-        setMessage(`投票失败: ${reason}`);
+        const reason = e?.shortMessage || e?.message || "Transaction failed";
+        setMessage(`Failed to vote: ${reason}`);
       } finally {
         setIsBusy(false);
       }
@@ -100,12 +114,51 @@ export function useFHEVoteApp(params: {
       try {
         const tx = await c.grantDecryptForAllOptions(pollId);
         await tx.wait();
-        setMessage("结果解密授权已申请");
+        setMessage("Decryption access requested successfully");
       } finally {
         setIsBusy(false);
       }
     },
     [getContract]
+  );
+
+  const deletePoll = useCallback(
+    async (pollId: bigint): Promise<boolean> => {
+      if (!contractAddress) {
+        setMessage("缺少合约地址：请切换到已部署合约的网络");
+        return false;
+      }
+      const c = await getContract(true);
+      if (!c) {
+        setMessage("未检测到钱包提供者，请先连接或安装钱包（如 MetaMask）");
+        return false;
+      }
+      if (typeof (c as any).deletePoll !== "function") {
+        setMessage("当前网络的合约版本不支持删除功能，请重新部署最新合约并更新前端地址/ABI");
+        return false;
+      }
+      setIsBusy(true);
+      try {
+        let tx: ethers.TransactionResponse;
+        try {
+          const est: bigint = await (c as any).estimateGas.deletePoll(pollId);
+          const gasLimit: bigint = (est * 12n) / 10n;
+          tx = await (c as any).deletePoll(pollId, { gasLimit });
+        } catch {
+          tx = await (c as any).deletePoll(pollId, { gasLimit: 300000n });
+        }
+        await tx.wait();
+        setMessage("Poll deleted successfully");
+        return true;
+      } catch (e: any) {
+        const reason = e?.shortMessage || e?.message || "Transaction failed";
+        setMessage(`Failed to delete poll: ${reason}`);
+        return false;
+      } finally {
+        setIsBusy(false);
+      }
+    },
+    [contractAddress, getContract]
   );
 
   const decryptResults = useCallback(
@@ -151,7 +204,7 @@ export function useFHEVoteApp(params: {
     [contractAddress, getContract, getSigner, instance, storage]
   );
 
-  return { createPoll, vote, decryptResults, requestPublicResultsAccess, isBusy, message } as const;
+  return { createPoll, vote, decryptResults, requestPublicResultsAccess, deletePoll, isBusy, message } as const;
 }
 
 

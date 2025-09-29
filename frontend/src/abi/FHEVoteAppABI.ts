@@ -6,19 +6,19 @@ export const FHEVoteAppABI = {
         {
           "indexed": true,
           "internalType": "uint256",
-          "name": "pollId",
+          "name": "pollKey",
           "type": "uint256"
         },
         {
           "indexed": true,
           "internalType": "address",
-          "name": "creator",
+          "name": "initiator",
           "type": "address"
         },
         {
           "indexed": false,
           "internalType": "uint256",
-          "name": "deadline",
+          "name": "expiresAt",
           "type": "uint256"
         }
       ],
@@ -31,13 +31,13 @@ export const FHEVoteAppABI = {
         {
           "indexed": true,
           "internalType": "uint256",
-          "name": "pollId",
+          "name": "pollKey",
           "type": "uint256"
         },
         {
           "indexed": true,
           "internalType": "address",
-          "name": "voter",
+          "name": "participant",
           "type": "address"
         }
       ],
@@ -48,22 +48,22 @@ export const FHEVoteAppABI = {
       "inputs": [
         {
           "internalType": "string",
-          "name": "title",
+          "name": "subject",
           "type": "string"
         },
         {
           "internalType": "string",
-          "name": "description",
+          "name": "details",
           "type": "string"
         },
         {
           "internalType": "string[]",
-          "name": "options",
+          "name": "choices",
           "type": "string[]"
         },
         {
           "internalType": "uint256",
-          "name": "deadline",
+          "name": "expiresAt",
           "type": "uint256"
         }
       ],
@@ -71,7 +71,7 @@ export const FHEVoteAppABI = {
       "outputs": [
         {
           "internalType": "uint256",
-          "name": "pollId",
+          "name": "newPollId",
           "type": "uint256"
         }
       ],
@@ -82,7 +82,31 @@ export const FHEVoteAppABI = {
       "inputs": [
         {
           "internalType": "uint256",
-          "name": "pollId",
+          "name": "",
+          "type": "uint256"
+        },
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "name": "didVote",
+      "outputs": [
+        {
+          "internalType": "bool",
+          "name": "",
+          "type": "bool"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "pollKey",
           "type": "uint256"
         }
       ],
@@ -101,12 +125,12 @@ export const FHEVoteAppABI = {
       "inputs": [
         {
           "internalType": "uint256",
-          "name": "pollId",
+          "name": "pollKey",
           "type": "uint256"
         },
         {
           "internalType": "uint256",
-          "name": "optionIndex",
+          "name": "choiceIndex",
           "type": "uint256"
         }
       ],
@@ -125,7 +149,7 @@ export const FHEVoteAppABI = {
       "inputs": [
         {
           "internalType": "uint256",
-          "name": "pollId",
+          "name": "pollKey",
           "type": "uint256"
         }
       ],
@@ -133,27 +157,27 @@ export const FHEVoteAppABI = {
       "outputs": [
         {
           "internalType": "address",
-          "name": "creator",
+          "name": "initiator",
           "type": "address"
         },
         {
           "internalType": "string",
-          "name": "title",
+          "name": "subject",
           "type": "string"
         },
         {
           "internalType": "string",
-          "name": "description",
+          "name": "details",
           "type": "string"
         },
         {
           "internalType": "string[]",
-          "name": "options",
+          "name": "choices",
           "type": "string[]"
         },
         {
           "internalType": "uint256",
-          "name": "deadline",
+          "name": "expiresAt",
           "type": "uint256"
         }
       ],
@@ -164,7 +188,7 @@ export const FHEVoteAppABI = {
       "inputs": [
         {
           "internalType": "uint256",
-          "name": "pollId",
+          "name": "pollKey",
           "type": "uint256"
         }
       ],
@@ -179,70 +203,33 @@ export const FHEVoteAppABI = {
           "internalType": "uint256",
           "name": "",
           "type": "uint256"
-        },
-        {
-          "internalType": "address",
-          "name": "",
-          "type": "address"
         }
       ],
-      "name": "hasVoted",
-      "outputs": [
-        {
-          "internalType": "bool",
-          "name": "",
-          "type": "bool"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "pollCount",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "name": "polls",
+      "name": "pollRecords",
       "outputs": [
         {
           "internalType": "address",
-          "name": "creator",
+          "name": "initiator",
           "type": "address"
         },
         {
           "internalType": "string",
-          "name": "title",
+          "name": "subject",
           "type": "string"
         },
         {
           "internalType": "string",
-          "name": "description",
+          "name": "details",
           "type": "string"
         },
         {
           "internalType": "uint256",
-          "name": "deadline",
+          "name": "expiresAt",
           "type": "uint256"
         },
         {
           "internalType": "bool",
-          "name": "exists",
+          "name": "initialized",
           "type": "bool"
         }
       ],
@@ -263,15 +250,28 @@ export const FHEVoteAppABI = {
       "type": "function"
     },
     {
+      "inputs": [],
+      "name": "totalPolls",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
       "inputs": [
         {
           "internalType": "uint256",
-          "name": "pollId",
+          "name": "pollKey",
           "type": "uint256"
         },
         {
           "internalType": "externalEuint32[]",
-          "name": "encBits",
+          "name": "encryptedBits",
           "type": "bytes32[]"
         },
         {

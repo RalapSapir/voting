@@ -1,7 +1,9 @@
+import "./globals.css";
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="zh">
-      <body style={{ fontFamily: "sans-serif", margin: 0, padding: 16 }}>{children}</body>
+    <html lang="en">
+      <body>{children}</body>
     </html>
   );
 }

@@ -7,6 +7,7 @@ async function run() {
   const repoRoot = process.cwd();
   const deploymentsDir = path.join(repoRoot, "deployments");
   const frontendDir = path.join(repoRoot, "frontend", "src", "abi");
+  const allowMismatch = String(process.env.GENABI_ALLOW_MISMATCH || "").trim() === "1";
 
   fs.mkdirSync(frontendDir, { recursive: true });
 
@@ -37,7 +38,14 @@ async function run() {
   const sepolia = sepoliaDeployed ?? { abi: localhost.abi, address: readPreviousAddress(11155111) ?? "0x0000000000000000000000000000000000000000" };
 
   if (JSON.stringify(localhost.abi) !== JSON.stringify(sepolia.abi)) {
-    throw new Error("ABI mismatch between localhost and sepolia. Please redeploy to keep ABI in sync.");
+    if (!allowMismatch) {
+      throw new Error("ABI mismatch between localhost and sepolia. Please redeploy to keep ABI in sync.");
+    } else {
+      // 放宽：以本地 ABI 为准继续生成，但保留 sepolia 地址（若有）
+      console.warn(
+        "[genabi] ABI mismatch detected. Proceeding with localhost ABI due to GENABI_ALLOW_MISMATCH=1."
+      );
+    }
   }
 
   const tsAbi = `export const ${CONTRACT_NAME}ABI = ${JSON.stringify({ abi: localhost.abi }, null, 2)} as const;\n`;

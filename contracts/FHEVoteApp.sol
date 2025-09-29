@@ -4,125 +4,122 @@ pragma solidity ^0.8.27;
 import {FHE, euint32, externalEuint32} from "@fhevm/solidity/lib/FHE.sol";
 import {SepoliaConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
 
-/// @title FHEVoteApp - 使用 FHEVM 的加密投票合约（单合约版）
-/// @notice 支持创建投票、加密投票与截止后向任意用户自助授权解密（公网/本地前端 userDecrypt）
+/// @title FHEVoteApp 
+/// @notic userDecrypt
 contract FHEVoteApp is SepoliaConfig {
     struct Poll {
-        address creator;
-        string title;
-        string description;
-        string[] options;
-        uint256 deadline;
-        bool exists;
+        address initiator;
+        string subject;
+        string details;
+        string[] choices;
+        uint256 expiresAt;
+        bool initialized;
     }
 
-    event PollCreated(uint256 indexed pollId, address indexed creator, uint256 deadline);
-    event Voted(uint256 indexed pollId, address indexed voter);
+    event PollCreated(uint256 indexed pollKey, address indexed initiator, uint256 expiresAt);
+    event Voted(uint256 indexed pollKey, address indexed participant);
+    event PollDeleted(uint256 indexed pollKey, address indexed initiator);
 
-    uint256 public pollCount;
-    mapping(uint256 => Poll) public polls;
+    uint256 public totalPolls;
+    mapping(uint256 => Poll) public pollRecords;
 
-    // 加密计数：pollId => optionIndex => euint32（累计票数）
-    mapping(uint256 => mapping(uint256 => euint32)) private _optionCounts;
+    // pollId => optionIndex => euint32
+    mapping(uint256 => mapping(uint256 => euint32)) private _encryptedCounts;
 
-    // 防止重复投票
-    mapping(uint256 => mapping(address => bool)) public hasVoted;
+    mapping(uint256 => mapping(address => bool)) public didVote;
 
-    /// @notice 创建投票
     function createPoll(
-        string calldata title,
-        string calldata description,
-        string[] calldata options,
-        uint256 deadline
-    ) external returns (uint256 pollId) {
-        require(options.length >= 2 && options.length <= 16, "INVALID_OPTIONS");
-        require(deadline > block.timestamp, "INVALID_DEADLINE");
+        string calldata subject,
+        string calldata details,
+        string[] calldata choices,
+        uint256 expiresAt
+    ) external returns (uint256 newPollId) {
+        require(choices.length >= 2 && choices.length <= 16, "INVALID_OPTIONS");
+        require(expiresAt > block.timestamp, "INVALID_DEADLINE");
 
-        pollId = ++pollCount;
-        Poll storage p = polls[pollId];
-        p.creator = msg.sender;
-        p.title = title;
-        p.description = description;
-        for (uint256 i = 0; i < options.length; i++) {
-            p.options.push(options[i]);
+        newPollId = ++totalPolls;
+        Poll storage rec = pollRecords[newPollId];
+        rec.initiator = msg.sender;
+        rec.subject = subject;
+        rec.details = details;
+        for (uint256 idx = 0; idx < choices.length; idx++) {
+            rec.choices.push(choices[idx]);
         }
-        p.deadline = deadline;
-        p.exists = true;
+        rec.expiresAt = expiresAt;
+        rec.initialized = true;
 
-        emit PollCreated(pollId, msg.sender, deadline);
+        emit PollCreated(newPollId, msg.sender, expiresAt);
     }
 
-    /// @notice 获取投票元信息
-    function getPoll(uint256 pollId)
+    function getPoll(uint256 pollKey)
         external
         view
         returns (
-            address creator,
-            string memory title,
-            string memory description,
-            string[] memory options,
-            uint256 deadline
+            address initiator,
+            string memory subject,
+            string memory details,
+            string[] memory choices,
+            uint256 expiresAt
         )
     {
-        require(polls[pollId].exists, "POLL_NOT_FOUND");
-        Poll storage p = polls[pollId];
-        return (p.creator, p.title, p.description, p.options, p.deadline);
+        require(pollRecords[pollKey].initialized, "POLL_NOT_FOUND");
+        Poll storage rec = pollRecords[pollKey];
+        return (rec.initiator, rec.subject, rec.details, rec.choices, rec.expiresAt);
     }
 
-    /// @notice 选项数量
-    function getOptionCount(uint256 pollId) external view returns (uint256) {
-        require(polls[pollId].exists, "POLL_NOT_FOUND");
-        return polls[pollId].options.length;
+    function getOptionCount(uint256 pollKey) external view returns (uint256) {
+        require(pollRecords[pollKey].initialized, "POLL_NOT_FOUND");
+        return pollRecords[pollKey].choices.length;
     }
 
-    /// @notice 返回某选项的加密票数句柄
-    function getOptionEncryptedCount(uint256 pollId, uint256 optionIndex)
+    function getOptionEncryptedCount(uint256 pollKey, uint256 choiceIndex)
         external
         view
         returns (euint32)
     {
-        require(polls[pollId].exists, "POLL_NOT_FOUND");
-        require(optionIndex < polls[pollId].options.length, "BAD_OPTION");
-        return _optionCounts[pollId][optionIndex];
+        require(pollRecords[pollKey].initialized, "POLL_NOT_FOUND");
+        require(choiceIndex < pollRecords[pollKey].choices.length, "BAD_OPTION");
+        return _encryptedCounts[pollKey][choiceIndex];
     }
 
-    /// @notice 加密投票（传入与选项数等长的一次性向量，所选为1，其余为0）
-    /// @dev encBits.length 必须与 options.length 相等；本演示未做一热约束验证，仅作演示
     function vote(
-        uint256 pollId,
-        externalEuint32[] calldata encBits,
+        uint256 pollKey,
+        externalEuint32[] calldata encryptedBits,
         bytes calldata inputProof
     ) external {
-        require(polls[pollId].exists, "POLL_NOT_FOUND");
-        require(block.timestamp < polls[pollId].deadline, "POLL_ENDED");
-        require(!hasVoted[pollId][msg.sender], "ALREADY_VOTED");
+        require(pollRecords[pollKey].initialized, "POLL_NOT_FOUND");
+        require(block.timestamp < pollRecords[pollKey].expiresAt, "POLL_ENDED");
+        require(!didVote[pollKey][msg.sender], "ALREADY_VOTED");
 
-        uint256 n = polls[pollId].options.length;
-        require(encBits.length == n, "BAD_LENGTH");
+        uint256 numChoices = pollRecords[pollKey].choices.length;
+        require(encryptedBits.length == numChoices, "BAD_LENGTH");
 
-        // 聚合计数
-        for (uint256 i = 0; i < n; i++) {
-            euint32 bit = FHE.fromExternal(encBits[i], inputProof);
-            _optionCounts[pollId][i] = FHE.add(_optionCounts[pollId][i], bit);
+        for (uint256 idx = 0; idx < numChoices; idx++) {
+            euint32 encBit = FHE.fromExternal(encryptedBits[idx], inputProof);
+            _encryptedCounts[pollKey][idx] = FHE.add(_encryptedCounts[pollKey][idx], encBit);
 
-            // 合约自身需要持续访问与再授权
-            FHE.allowThis(_optionCounts[pollId][i]);
+            FHE.allowThis(_encryptedCounts[pollKey][idx]);
         }
 
-        hasVoted[pollId][msg.sender] = true;
-        emit Voted(pollId, msg.sender);
+        didVote[pollKey][msg.sender] = true;
+        emit Voted(pollKey, msg.sender);
     }
 
-    /// @notice 截止后，任何用户可自助获取对所有选项计数密文的解密权限
-    /// @dev 前端随后可用 userDecrypt（EIP-712 授权签名）解密结果，实现“公开结果”
-    function grantDecryptForAllOptions(uint256 pollId) external {
-        require(polls[pollId].exists, "POLL_NOT_FOUND");
-        require(block.timestamp >= polls[pollId].deadline, "NOT_ENDED");
+    function grantDecryptForAllOptions(uint256 pollKey) external {
+        require(pollRecords[pollKey].initialized, "POLL_NOT_FOUND");
+        require(block.timestamp >= pollRecords[pollKey].expiresAt, "NOT_ENDED");
 
-        uint256 n = polls[pollId].options.length;
-        for (uint256 i = 0; i < n; i++) {
-            FHE.allow(_optionCounts[pollId][i], msg.sender);
+        uint256 n = pollRecords[pollKey].choices.length;
+        for (uint256 idx = 0; idx < n; idx++) {
+            FHE.allow(_encryptedCounts[pollKey][idx], msg.sender);
         }
+    }
+
+    function deletePoll(uint256 pollKey) external {
+        require(pollRecords[pollKey].initialized, "POLL_NOT_FOUND");
+        require(msg.sender == pollRecords[pollKey].initiator, "NOT_OWNER");
+        delete pollRecords[pollKey];
+        emit PollDeleted(pollKey, msg.sender);
     }
 }
 

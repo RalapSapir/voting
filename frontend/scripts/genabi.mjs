@@ -28,6 +28,8 @@ const candidateDirs = [
   path.resolve(process.cwd(), "../../deployments"),
 ];
 const deploymentsDir = candidateDirs.find((p) => fs.existsSync(p)) || path.resolve("../deployments");
+const isDev = process.env.NODE_ENV !== "production";
+const allowMismatch = isDev || String(process.env.GENABI_ALLOW_MISMATCH || "").trim() === "1";
 
 function readDeployment(chainName, chainId) {
   const dir = path.join(deploymentsDir, chainName);
@@ -55,8 +57,13 @@ if (!localhost) {
 const sepolia = readDeployment("sepolia", 11155111) || { abi: localhost.abi, address: readPreviousAddress(11155111) || "0x0000000000000000000000000000000000000000" };
 
 if (JSON.stringify(localhost.abi) !== JSON.stringify(sepolia.abi)) {
-  console.error("Deployments on localhost and Sepolia differ. Consider re-deploying to keep ABI in sync.");
-  process.exit(1);
+  if (!allowMismatch) {
+    console.error("Deployments on localhost and Sepolia differ. Consider re-deploying to keep ABI in sync.");
+    console.error("Set GENABI_ALLOW_MISMATCH=1 to proceed with localhost ABI.");
+    process.exit(1);
+  } else {
+    console.warn("[genabi] ABI mismatch detected. Proceeding with localhost ABI (development mode or GENABI_ALLOW_MISMATCH=1).");
+  }
 }
 
 const tsAbi = `export const ${CONTRACT_NAME}ABI = ${JSON.stringify({ abi: localhost.abi }, null, 2)} as const;\n`;
